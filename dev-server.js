@@ -10,9 +10,9 @@ const PORT = Number(env.PORT) || 3000;
 
 // Only these files are served — no directory access, no path traversal.
 const FILES = {
-  '/': ['index.html', 'text/html; charset=utf-8'],
-  '/index.html': ['index.html', 'text/html; charset=utf-8'],
-  '/Naeem-Akram-CV.pdf': ['Naeem-Akram-CV.pdf', 'application/pdf'],
+  '/': ['public/index.html', 'text/html; charset=utf-8'],
+  '/index.html': ['public/index.html', 'text/html; charset=utf-8'],
+  '/Naeem-Akram-CV.pdf': ['public/Naeem-Akram-CV.pdf', 'application/pdf'],
 };
 
 const smtpReady = Boolean(env.SMTP_HOST && env.SMTP_USER && env.SMTP_PASS && env.MAIL_TO);
@@ -119,12 +119,16 @@ async function readJson(req, max = 20_000) {
   try { return JSON.parse(raw); } catch { throw Object.assign(new Error('Invalid JSON'), { status: 400 }); }
 }
 
-async function handleContact(req, res) {
+// Shared by the local server and the Vercel function in api/contact.js.
+export async function handleContact(req, res) {
   const ip = req.headers['x-forwarded-for']?.split(',')[0].trim() || req.socket.remoteAddress;
   if (rateLimited(ip)) return json(res, 429, { error: 'Too many messages. Please try again later.' });
 
   let body;
-  try { body = await readJson(req); } catch (e) { return json(res, e.status || 400, { error: e.message }); }
+  try {
+    // Vercel pre-parses JSON into req.body; the plain Node server does not.
+    body = req.body !== undefined ? (typeof req.body === 'string' ? JSON.parse(req.body) : req.body) : await readJson(req);
+  } catch (e) { return json(res, e.status || 400, { error: e.message || 'Invalid JSON' }); }
 
   const { data, errors, spam } = validate(body);
   if (spam) return json(res, 200, { ok: true }); // pretend success so bots don't retry

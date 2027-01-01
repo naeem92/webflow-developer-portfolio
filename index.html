@@ -972,7 +972,13 @@ footer{padding:40px 0 48px}
     submit.disabled = true; submit.querySelector('span').textContent = 'Sending…'; setStatus('');
     try {
       const res = await fetch('/api/contact', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.fromEntries(new FormData(form))) });
-      const out = await res.json().catch(() => ({}));
+      const out = await res.json().catch(() => null);
+      if (!out) { // static hosting (GitHub Pages) has no /api/contact: hand the message to the visitor's email app
+        const f = form.elements;
+        location.href = `mailto:naeem.comsats.bscs@gmail.com?subject=${encodeURIComponent(f.subject.value || 'Portfolio enquiry')}&body=${encodeURIComponent(`${f.message.value}\n\n${f.name.value} <${f.email.value}>`)}`;
+        setStatus('Opening your email app to send this message…');
+        return;
+      }
       if (!res.ok) { showErrors(out.fields); throw new Error(out.error || 'Something went wrong.'); }
       document.getElementById('thanks-name').textContent = form.elements.name.value.trim().split(/\s+/)[0];
       document.getElementById('thanks-email').textContent = form.elements.email.value.trim();
